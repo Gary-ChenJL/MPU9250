@@ -290,8 +290,52 @@ void MPU9250_Read_AK8963Data(I2C_HandleTypeDef *I2Cx, AK8963_t *Magnetometer)
 /// @param Magnetometer pointer to AK8963_t datastruct
 void MPU9250_transmitUART(UART_HandleTypeDef *UARTx, uint8_t *buf, MPU6500_t *MPU6500, AK8963_t *Magnetometer)
 {
-	snprintf(buf, 128, "Temp: %.2f\n\r Acc_x:%.2f\t Acc_y:%.2f\t Acc_z:%.2f\n\r Gyro_x:%.2f\t Gyro_y:%.2f\t Gyro_z:%.2f\n\r H_x:%.2f\t H_y:%.2f\t H_z:%.2f\n\r",
+	snprintf(buf, 256, "Temp: %.2f\n\r Acc_x:%.2f\t Acc_y:%.2f\t Acc_z:%.2f\n\r Gyro_x:%.2f\t Gyro_y:%.2f\t Gyro_z:%.2f\n\r H_x:%.2f\t H_y:%.2f\t H_z:%.2f\n\r Kalman_Roll:%.2f\t Kalman_Pitch:%.2f\n\r",
 			 MPU6500->Temperature, MPU6500->Ax, MPU6500->Ay, MPU6500->Az, MPU6500->Gx, MPU6500->Gy, MPU6500->Gz,
-			 Magnetometer->hx, Magnetometer->hy, Magnetometer->hz);
+			 Magnetometer->hx, Magnetometer->hy, Magnetometer->hz, MPU6500->KalmanAngleX, MPU6500->KalmanAngleY);
 	HAL_UART_Transmit(UARTx, buf, strlen(buf), i2c_timeout);
+}
+
+/// @brief Initialize Kalman filters for angle estimation
+/// @param DataStruct pointer to MPU6500_t datastruct
+/// NOTE: Call this function after MPU6500_init() and MPU6500_calibrate()
+void MPU6500_KalmanInit(MPU6500_t *DataStruct)
+{
+	// Initialize both Kalman filters (X and Y axes)
+	Kalman_Init(&DataStruct->KalmanX);
+	Kalman_Init(&DataStruct->KalmanY);
+
+	// Calculate initial angles from accelerometer
+	// Roll (rotation around X-axis): atan2(Ay, sqrt(Ax^2 + Az^2))
+	// Pitch (rotation around Y-axis): atan2(-Ax, sqrt(Ay^2 + Az^2))
+	double roll = atan2(DataStruct->Ay, sqrt(DataStruct->Ax * DataStruct->Ax + DataStruct->Az * DataStruct->Az)) * RAD_TO_DEG;
+	double pitch = atan2(-DataStruct->Ax, sqrt(DataStruct->Ay * DataStruct->Ay + DataStruct->Az * DataStruct->Az)) * RAD_TO_DEG;
+
+	// Set initial angles
+	Kalman_SetAngle(&DataStruct->KalmanX, roll);
+	Kalman_SetAngle(&DataStruct->KalmanY, pitch);
+
+	// Store initial Kalman angles
+	DataStruct->KalmanAngleX = roll;
+	DataStruct->KalmanAngleY = pitch;
+}
+
+/// @brief Update Kalman filter with new sensor measurements
+/// @param DataStruct pointer to MPU6500_t datastruct
+/// @param dt time step since last update in seconds
+/// NOTE: Call this function after MPU6500_getValues() in your main loop
+void MPU6500_UpdateKalman(MPU6500_t *DataStruct, double dt)
+{
+	// Calculate angles from accelerometer (in degrees)
+	// Roll: rotation around X-axis
+	// Pitch: rotation around Y-axis
+	double accel_roll = atan2(DataStruct->Ay, sqrt(DataStruct->Ax * DataStruct->Ax + DataStruct->Az * DataStruct->Az)) * RAD_TO_DEG;
+	double accel_pitch = atan2(-DataStruct->Ax, sqrt(DataStruct->Ay * DataStruct->Ay + DataStruct->Az * DataStruct->Az)) * RAD_TO_DEG;
+
+	// Update Kalman filters
+	// Roll: use gyroscope X-axis rate
+	DataStruct->KalmanAngleX = Kalman_GetAngle_Update(&DataStruct->KalmanX, accel_roll, DataStruct->Gx, dt);
+
+	// Pitch: use gyroscope Y-axis rate
+	DataStruct->KalmanAngleY = Kalman_GetAngle_Update(&DataStruct->KalmanY, accel_pitch, DataStruct->Gy, dt);
 }

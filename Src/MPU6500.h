@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include "stm32f1xx_hal.h"
+#include "Kalman.h"
 
 #define RAD_TO_DEG 57.295779513082320876798154814105
 
@@ -83,6 +84,10 @@ typedef struct
     double KalmanAngleX;
     double KalmanAngleY;
 
+    // Kalman filter instances
+    Kalman_t KalmanX;
+    Kalman_t KalmanY;
+
     // offsets
     float gyro_x_offset;
 	float gyro_y_offset;
@@ -140,3 +145,7 @@ void MPU9250_Get_MagCorrectCoeff(I2C_HandleTypeDef *I2Cx);
 void MPU9250_Read_AK8963Data(I2C_HandleTypeDef *I2Cx, AK8963_t *Magnetometer);
 
 void MPU9250_transmitUART(UART_HandleTypeDef *UARTx, uint8_t* buf, MPU6500_t* DataStruct, AK8963_t* Magnetometer);
+
+void MPU6500_KalmanInit(MPU6500_t *DataStruct);
+
+void MPU6500_UpdateKalman(MPU6500_t *DataStruct, double dt);

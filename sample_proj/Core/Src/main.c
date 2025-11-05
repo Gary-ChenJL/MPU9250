@@ -47,7 +47,7 @@
 /* USER CODE BEGIN PV */
 static MPU6500_t MPU6500;
 static AK8963_t Magnetometer;
-static uint8_t txbuf[128];
+static uint8_t txbuf[256];
 static uint8_t success[] = "successfully initialized ";
 static uint8_t fail[] = "failed to initialize ";
 uint8_t hold[] = "Please wait for calibration...\r\n";
@@ -130,6 +130,13 @@ int main(void)
   MPU6500_calibrate(&hi2c1, &MPU6500);
   HAL_UART_Transmit(&huart1,holdf,sizeof(holdf),10);
 
+  // Initialize Kalman filter
+  MPU6500_readAll(&hi2c1, &MPU6500);
+  MPU6500_getValues(&MPU6500);
+  MPU6500_KalmanInit(&MPU6500);
+  uint8_t kalman_init[] = "Kalman filter initialized!\r\n";
+  HAL_UART_Transmit(&huart1, kalman_init, sizeof(kalman_init), 10);
+
 
 
 
@@ -142,7 +149,9 @@ int main(void)
 	  MPU6500_readAll(&hi2c1, &MPU6500);
 	  MPU6500_getValues(&MPU6500);
 	  MPU9250_Read_AK8963Data(&hi2c1, &Magnetometer);
-	  //test
+
+	  // Update Kalman filter (dt = 1.0 second based on HAL_Delay below)
+	  MPU6500_UpdateKalman(&MPU6500, 1.0);
 
 	  //UART transmission for sensor data
 //	  snprintf(txbuf, sizeof(txbuf), "Temp: %.2f\n\r Acc_x:%.2f\t Acc_y:%.2f\t Acc_z:%.2f\n\r Gyro_x:%.2f\t Gyro_y:%.2f\t Gyro_z:%.2f\n\r H_x:%.2f\t H_y:%.2f H_z:%.2f\n\r",
